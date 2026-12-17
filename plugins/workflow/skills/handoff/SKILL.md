@@ -77,6 +77,10 @@ in the parts in angle brackets):
 > **Then take over** the standing duties in the note (<loops, status updates, monitors>) and carry on with its open
 > items. Follow the Don't list. Ask before anything outward-facing (publishing, pushing, sending, spending).
 
+Right after it starts, move it to the top level of the sidebar so handoffs don't nest inside each other: load
+`mcp__ccd_session_mgmt__detach_session` and call it with the new session's id. If this chat was itself started by
+another session, also call it with "self".
+
 If start_session isn't available or is refused, give the user that prompt to paste into a new chat themselves.
 
 ## 5. Tell the user
