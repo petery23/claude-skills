@@ -81,6 +81,12 @@ Right after it starts, move it to the top level of the sidebar so handoffs don't
 `mcp__ccd_session_mgmt__detach_session` and call it with the new session's id. If this chat was itself started by
 another session, also call it with "self".
 
+Then mark which chat is live. Load `mcp__ccd_session_mgmt__set_session_title` and:
+- give the new session the title `<CURRENT> <title>`
+- take `<CURRENT> ` off the start of this chat's title (session_id "self"), if it's there
+- with `mcp__ccd_session_mgmt__list_sessions`, find any other chat in this project whose title starts with
+  `<CURRENT>` and take the prefix off it too, so only one chat per project carries it
+
 If start_session isn't available or is refused, give the user that prompt to paste into a new chat themselves.
 
 ## 5. Tell the user
