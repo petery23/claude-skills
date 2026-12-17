@@ -1,0 +1,34 @@
+# claude-skills
+
+Personal Claude Code skills, packaged as a plugin marketplace.
+
+## Install
+
+```
+/plugin marketplace add <github-user>/claude-skills
+/plugin install workflow@claude-skills
+```
+
+From a local checkout: `/plugin marketplace add ~/Projects/claude-skills`.
+
+## Plugins
+
+| Plugin | Skills | What for |
+|---|---|---|
+| `workflow` | `handoff` | Hand a long chat over to a fresh one, with the state written down and first-time app access done up front. |
+
+## Per-project config
+
+Skills here stay generic. A project gives its own details in `.claude/handoff.md` (or a `## Handoff` section in
+its `CLAUDE.md`): what state to gather, where notes go, which apps the new chat must request, standing duties, and
+its never-list. See `examples/handoff.md`.
+
+## Layout
+
+```
+.claude-plugin/marketplace.json     lists the plugins
+plugins/<plugin>/.claude-plugin/plugin.json
+plugins/<plugin>/skills/<skill>/SKILL.md
+```
+
+Check before pushing: `claude plugin validate .`

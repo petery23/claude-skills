@@ -1,0 +1,17 @@
+{
+  "name": "claude-skills",
+  "owner": {
+    "name": "Peter"
+  },
+  "metadata": {
+    "description": "Personal Claude Code skills, packaged as plugins.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "workflow",
+      "source": "./plugins/workflow",
+      "description": "General workflow skills: hand a long chat over to a fresh one, and more to come."
+    }
+  ]
+}
