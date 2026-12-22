@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Hand the current chat over to a fresh one. Gathers the live state of the work, writes a hand-over note, winds this chat down, and starts a new session whose first job is to request app and connector access and make its first-time connections, then carry on. Use when the user types /handoff or asks to "hand off", "start a new chat", "move to a new chat" or "make a new orchestrator chat". Also use it on your own, without being asked, in a chat titled <CURRENT> once its conversation has been summarized to make room and the work reaches a natural break while the user is around.
+description: Hand the current chat over to a fresh one. Gathers the live state of the work, writes a hand-over note, winds this chat down, and starts a new session whose first job is to request app and connector access and make its first-time connections, then carry on. Use when the user types /handoff or asks to "hand off", "start a new chat", "move to a new chat" or "make a new orchestrator chat". Also use it on your own, without being asked and also when the user is away: in a chat titled <CURRENT>, keep its 30-minute length watch running, and hand off once the watch says the chat is too long.
 ---
 
 # Handoff to a new chat
@@ -10,14 +10,30 @@ says to ask. Keep what you write to the user short: what was handed over, plus a
 
 ## When to do it without being asked
 
-The user wants handoffs to happen by themselves at a good moment (2026-12-22). In the chat titled `<CURRENT>`, hand off
-when all of these are true:
-- the conversation has been summarized to make room at least once, or you notice you are losing track of earlier decisions
-- the work is at a natural break: nothing half done, nothing running that only this chat can finish, no question open
-- the user wrote in this chat within about the last 30 minutes, because the new chat needs them to approve its access
+The user wants long chats to hand themselves over, also when they are away (standing rule, 2026-12-22). This holds for
+the chat titled `<CURRENT>`, and for any chat the user asks it of.
 
-Say it in one line first ("This chat is getting long, so I'm moving us to a fresh one"), then do the steps. If the user
-is away or work is half done, wait for the next break. Never hand off twice in a row without real work in between.
+**Keep the length watch running.** When you take over a chat, and again whenever you notice it isn't running (it stops
+when the app restarts), run this with Bash `run_in_background: true`:
+
+```bash
+python3 "<this skill's folder>/scripts/watch_length.py"
+```
+
+It looks at the chat's length every 30 minutes and costs nothing while it waits. It ends, and so wakes you, once the
+chat has been summarized or holds 200,000 tokens. Don't use a cron or a Monitor for this: those wake the chat each time.
+
+**When it wakes you:**
+- At a natural break (nothing half done, nothing running that only this chat can finish), hand off right away. A
+  question the user hasn't answered doesn't hold it up: put it in the note with its default.
+- Otherwise finish that piece first and hand off at the end of the same turn. If you have to wait for something, start
+  the watch again; it looks again in 30 minutes.
+- Say it in one line first ("This chat is getting long, so I'm moving us to a fresh one"), then do the steps. Don't
+  wait for an answer.
+- If the app refuses to start a session on that turn, don't work around it. Write the note, propose the session as a
+  card, and hand off for real at the start of the user's next message.
+
+Never hand off twice in a row without real work in between.
 
 ## 0. Read the project's handoff config
 
@@ -59,7 +75,7 @@ Point to older notes rather than copying them. Never put secrets, tokens or pass
 
 ## 3. Wind this chat down
 
-- Stop this chat's Monitors and background waits (TaskStop) so status updates don't arrive twice.
+- Stop this chat's Monitors and background waits (TaskStop), its length watch included, so nothing arrives twice.
 - If you used computer use, release it: `app_release`, then `release_full_control`.
 - Leave long-running work the new chat will take over (loops, dev servers) running. Stop only what this chat started
   and the new chat won't need.
@@ -74,7 +90,11 @@ in the parts in angle brackets):
 > You are taking over from a previous chat on <project>. Read `CLAUDE.md`, <the config file, if any> and
 > <the hand-over note> first.
 >
-> **First-time setup, before any other work.** Do each step now, so the user can approve every prompt in one sitting:
+> **First, start the length watch** the `handoff` skill describes (<full path to `watch_length.py`>), in the background.
+>
+> **First-time setup, before any other work.** <User here:> Do each step now, so the user can approve every prompt in
+> one sitting. <User away:> The user is away. Skip any step that would show an approval prompt, list it, and do it when
+> they next write; until then carry on with everything that doesn't need it:
 > <for each app or connector in the config's Access list, one line on how to touch it. Defaults:>
 > 1. Computer use, if the work needs the user's apps: load the computer-use tools (ToolSearch "computer-use",
 >    max_results 50), call `request_access` for the apps the note lists, and take one screenshot to confirm it works.
