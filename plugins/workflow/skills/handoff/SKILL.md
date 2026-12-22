@@ -30,8 +30,11 @@ chat has been summarized or holds 200,000 tokens. Don't use a cron or a Monitor 
   the watch again; it looks again in 30 minutes.
 - Say it in one line first ("This chat is getting long, so I'm moving us to a fresh one"), then do the steps. Don't
   wait for an answer.
-- If the app refuses to start a session on that turn, don't work around it. Write the note, propose the session as a
-  card, and hand off for real at the start of the user's next message.
+- If the app refuses to start the session, don't work around it, and don't start the watch again until the user has
+  written: each wake would only be refused again. Known case (2026-12-22): on Remote Control, a chat that was itself
+  started by another chat may not start one. Write the note, stay the `<CURRENT>` chat, and give the user one line to
+  paste into a new chat they open themselves: "Take over from <path of the note>". Try again on their next message
+  only if what the refusal named has changed.
 
 Never hand off twice in a row without real work in between.
 
