@@ -1,6 +1,6 @@
 {
   "name": "workflow",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "General workflow skills: hand a long chat over to a fresh one, and more to come.",
   "author": {
     "name": "Peter"

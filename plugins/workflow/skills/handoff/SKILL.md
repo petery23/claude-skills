@@ -30,11 +30,8 @@ chat has been summarized or holds 200,000 tokens. Don't use a cron or a Monitor 
   the watch again; it looks again in 30 minutes.
 - Say it in one line first ("This chat is getting long, so I'm moving us to a fresh one"), then do the steps. Don't
   wait for an answer.
-- If the app refuses to start the session, don't work around it, and don't start the watch again until the user has
-  written: each wake would only be refused again. Known case (2026-12-22): on Remote Control, a chat that was itself
-  started by another chat may not start one. Write the note, stay the `<CURRENT>` chat, and give the user one line to
-  paste into a new chat they open themselves: "Take over from <path of the note>". Try again on their next message
-  only if what the refusal named has changed.
+- The app may refuse `start_session` on a turn no person began (a wake-up, a finished watch). That is what the saved task
+  in step 4 is for. Never ask the user to start a chat, press a card or paste a line: approving access is all they do.
 
 Never hand off twice in a row without real work in between.
 
@@ -50,6 +47,7 @@ The config can say:
 - **Note location:** where to write the note (default `docs/handoffs/`, or `.claude/handoffs/` if `docs/` doesn't exist)
 - **Access:** which apps and connectors the new chat must request first
 - **Standing duties:** loops to keep running, status updates, monitors
+- **New chat:** how to start it, usually the id of a saved task (step 4), and on which model
 - **Never:** the project's never-list
 
 Where there's no config, use the defaults below and say in the note that the project has no handoff config yet.
@@ -84,6 +82,24 @@ Point to older notes rather than copying them. Never put secrets, tokens or pass
   and the new chat won't need.
 
 ## 4. Start the new session
+
+**With a saved task (use this whenever the config names one).** A saved task is the app's own way to open a chat with nobody
+there, so it also works when the user is away. Write and commit the note first, because the new chat knows only the task's
+prompt and that note. Then:
+1. Call `mcp__scheduled-tasks__run_scheduled_task` with the task's id. If it refuses, call `update_scheduled_task` with
+   `fireAt` two minutes from now.
+2. Leave this chat's watches on. When the new chat messages that it has taken over, stop them and do nothing more. The new
+   chat sets the titles and the pin itself, so skip the rest of this step.
+3. If `list_task_runs` shows no new chat within 10 minutes, stay the `<CURRENT>` chat, carry on with the work, and try again
+   at the next wake-up. Tell the user once, in one line.
+
+**No saved task yet?** If the user wants handoffs to happen by themselves, make one the next time they write:
+`create_scheduled_task` with no schedule, and a prompt that holds for every handoff: read the project's rules, this config and
+the newest note; take the `<CURRENT>` title and the pin; start the length watch and the standing duties; message the old chat;
+send the user a notification before asking for access; then carry on with the note. Put its id in the config under "New chat".
+
+**Otherwise, on a turn the user began,** start it directly:
+
 
 Load `mcp__ccd_session__start_session` with ToolSearch if it's deferred. Call it with initiation "user_asked",
 context "fresh", `use_worktree: false`, a `cwd` of the project root, a short title such as "<project> (<date> <time>)", a
@@ -123,9 +139,10 @@ Then mark which chat is live: the one titled `<CURRENT>` is always the pinned on
 - pin the live chat and only that one: load `mcp__ccd_sidebar__set_pinned`, call it with the new session's id and
   `pinned: true`, then with `pinned: false` for "self" and for any chat you took the prefix off
 
-If start_session isn't available or is refused, give the user that prompt to paste into a new chat themselves.
+If start_session isn't available or is refused, use a saved task (above). Don't give the user a prompt to paste.
 
 ## 5. Tell the user
 
-In 3 or 4 lines: the note's path, a link to the new session (`[title](#local_<id>)` from the tool result), that this
-chat's background work and screen control are off, and that the new chat will ask for access once at the start.
+With a saved task the new chat does the telling; say one line here. Otherwise, in 3 or 4 lines: the note's path, a link to the
+new session (`[title](#local_<id>)` from the tool result), that this chat's background work and screen control are off, and
+that the new chat will ask for access once at the start.
