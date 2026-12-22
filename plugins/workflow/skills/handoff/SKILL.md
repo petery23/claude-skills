@@ -89,13 +89,16 @@ prompt and that note. Then:
 1. Call `mcp__scheduled-tasks__run_scheduled_task` with the task's id. If it refuses, call `update_scheduled_task` with
    `fireAt` two minutes from now.
 2. Leave this chat's watches on. When the new chat messages that it has taken over, stop them and do nothing more. The new
-   chat sets the titles and the pin itself, so skip the rest of this step.
+   chat sets the titles and the pin itself, so skip the rest of this step. The app refuses to pin a chat that a saved task
+   opened until the user has written in it (a message from another chat doesn't count). So the new chat tries at once, again as
+   the first thing it does when the user first writes there, and at each recurring wake-up until it works. It never waits to
+   be told.
 3. If `list_task_runs` shows no new chat within 10 minutes, stay the `<CURRENT>` chat, carry on with the work, and try again
    at the next wake-up. Tell the user once, in one line.
 
 **No saved task yet?** If the user wants handoffs to happen by themselves, make one the next time they write:
 `create_scheduled_task` with no schedule, and a prompt that holds for every handoff: read the project's rules, this config and
-the newest note; take the `<CURRENT>` title and the pin; start the length watch and the standing duties; message the old chat;
+the newest note; take the `<CURRENT>` title and the pin (with the retry above); start the length watch and the standing duties; message the old chat;
 send the user a notification before asking for access; then carry on with the note. Put its id in the config under "New chat".
 
 **Otherwise, on a turn the user began,** start it directly:
