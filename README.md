@@ -32,3 +32,6 @@ plugins/<plugin>/skills/<skill>/SKILL.md
 ```
 
 Check before pushing: `claude plugin validate .`
+
+To ship a change: raise `version` in the plugin's `plugin.json`, push, then run `claude plugin marketplace update
+claude-skills` and `claude plugin update workflow@claude-skills`. Chats started after that get the new version.

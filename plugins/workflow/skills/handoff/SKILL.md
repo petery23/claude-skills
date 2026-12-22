@@ -1,12 +1,23 @@
 ---
 name: handoff
-description: Hand the current chat over to a fresh one. Gathers the live state of the work, writes a hand-over note, winds this chat down, and starts a new session whose first job is to request app and connector access and make its first-time connections, then carry on. Use when the user types /handoff or asks to "hand off", "start a new chat", "move to a new chat" or "make a new orchestrator chat".
+description: Hand the current chat over to a fresh one. Gathers the live state of the work, writes a hand-over note, winds this chat down, and starts a new session whose first job is to request app and connector access and make its first-time connections, then carry on. Use when the user types /handoff or asks to "hand off", "start a new chat", "move to a new chat" or "make a new orchestrator chat". Also use it on your own, without being asked, in a chat titled <CURRENT> once its conversation has been summarized to make room and the work reaches a natural break while the user is around.
 ---
 
 # Handoff to a new chat
 
 The user calls this when a chat is getting long, slow or confused. Do every step without asking, except where a step
 says to ask. Keep what you write to the user short: what was handed over, plus a link to the new session.
+
+## When to do it without being asked
+
+The user wants handoffs to happen by themselves at a good moment (2026-12-22). In the chat titled `<CURRENT>`, hand off
+when all of these are true:
+- the conversation has been summarized to make room at least once, or you notice you are losing track of earlier decisions
+- the work is at a natural break: nothing half done, nothing running that only this chat can finish, no question open
+- the user wrote in this chat within about the last 30 minutes, because the new chat needs them to approve its access
+
+Say it in one line first ("This chat is getting long, so I'm moving us to a fresh one"), then do the steps. If the user
+is away or work is half done, wait for the next break. Never hand off twice in a row without real work in between.
 
 ## 0. Read the project's handoff config
 
@@ -81,11 +92,13 @@ Right after it starts, move it to the top level of the sidebar so handoffs don't
 `mcp__ccd_session_mgmt__detach_session` and call it with the new session's id. If this chat was itself started by
 another session, also call it with "self".
 
-Then mark which chat is live. Load `mcp__ccd_session_mgmt__set_session_title` and:
+Then mark which chat is live: the one titled `<CURRENT>` is always the pinned one. Load `mcp__ccd_session_mgmt__set_session_title` and:
 - give the new session the title `<CURRENT> <title>`
 - take `<CURRENT> ` off the start of this chat's title (session_id "self"), if it's there
 - with `mcp__ccd_session_mgmt__list_sessions`, find any other chat in this project whose title starts with
   `<CURRENT>` and take the prefix off it too, so only one chat per project carries it
+- pin the live chat and only that one: load `mcp__ccd_sidebar__set_pinned`, call it with the new session's id and
+  `pinned: true`, then with `pinned: false` for "self" and for any chat you took the prefix off
 
 If start_session isn't available or is refused, give the user that prompt to paste into a new chat themselves.
 
