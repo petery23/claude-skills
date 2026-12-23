@@ -16,6 +16,7 @@ From a local checkout: `/plugin marketplace add ~/Projects/claude-skills`.
 | Plugin | Skills | What for |
 |---|---|---|
 | `workflow` | `handoff` | Hand a long chat over to a fresh one, with the state written down and first-time app access done up front. |
+| `workflow` | `work-loop` | Structure a project as a self-running loop: a task queue with pass/fail checks, a fresh session per task, a separate reviewer, and a chat that orchestrates. |
 
 ## Per-project config
 
@@ -31,7 +32,8 @@ plugins/<plugin>/.claude-plugin/plugin.json
 plugins/<plugin>/skills/<skill>/SKILL.md
 ```
 
-Check before pushing: `claude plugin validate .`
+Check before pushing: `claude plugin validate .`, and for the work loop
+`cd plugins/workflow/skills/work-loop/template/scripts && python3 -m unittest test_loop`
 
 To ship a change: raise `version` in the plugin's `plugin.json`, push, then run `claude plugin marketplace update
 claude-skills` and `claude plugin update workflow@claude-skills`. Chats started after that get the new version.

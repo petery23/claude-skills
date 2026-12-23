@@ -11,7 +11,7 @@
     {
       "name": "workflow",
       "source": "./plugins/workflow",
-      "description": "General workflow skills: hand a long chat over to a fresh one, and more to come."
+      "description": "General workflow skills: hand a long chat over to a fresh one, and structure a project as a self-running, reviewed work loop."
     }
   ]
 }
