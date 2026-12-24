@@ -54,6 +54,7 @@ PREFIX = {name: str(a["prefix"]) for name, a in AGENT_CONFIG.items()}
 FOLDER = {"queued": "inbox", "claimed": "active", "review": "review", "done": "done", "dropped": "done",
           "failed": "failed"}
 PROOF_HOLD = "HOLD-proof"
+PERMISSION_HOLD = "HOLD-permission"  # a command or tool the worker needs was refused; the note says which
 FIELD_ORDER = [
     "id", "title", "from", "to", "kind", "priority", "status", "attempts", "max_attempts", "created",
     "claimed_at", "blocked_by", "acceptance", "acceptance_hash", "output",
@@ -242,7 +243,8 @@ def next_id(agent: str) -> str:
 # ---------- operations (used by the CLI and by loop.py) ----------
 
 def create(to: str, frm: str, title: str, priority: int = 3, kind: str = "feature", acceptance=None,
-           output: str | None = None, blocked_by=None, body: str = "", max_attempts: int = 3) -> Item:
+           output: str | None = None, blocked_by=None, body: str = "", max_attempts: int = 3,
+           model: str | None = None, turns: int | None = None) -> Item:
     if to not in AGENTS:
         raise SystemExit(f"--to must be one of {AGENTS}")
     # Hash exactly what the single-line list entries will contain. Leave legacy hashes alone.
@@ -257,6 +259,10 @@ def create(to: str, frm: str, title: str, priority: int = 3, kind: str = "featur
         "claimed_at": None, "blocked_by": list(blocked_by or []), "acceptance": acceptance,
         "acceptance_hash": acceptance_hash(acceptance), "output": output,
     }
+    if model:
+        data["model"] = model
+    if turns:
+        data["turns"] = int(turns)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(dump(data, (body.strip() + "\n") if body else "\n"), encoding="utf-8")
     return Item(path)
@@ -397,6 +403,10 @@ def release(item: Item, who: str, note: str) -> Item:
 
 def block(item: Item, who: str, on: list[str], note: str) -> Item:
     """Hold a task behind other task ids or HOLD-... tags until they are done or removed."""
+    if PERMISSION_HOLD in on:
+        if not note.strip():
+            raise SystemExit("--note must give the exact command or tool that was refused, and what it is for")
+        item.data["permission_needed"] = " ".join(note.split())
     deps = list(item.data.get("blocked_by") or [])
     deps += [d for d in on if d not in deps]
     item.data["blocked_by"] = deps
@@ -415,6 +425,8 @@ def unblock(item: Item, who: str, on: list[str], note: str) -> Item:
     item.data["blocked_by"] = [d for d in deps if d not in gone]
     if PROOF_HOLD in gone:
         item.data.pop("proof_owed", None)
+    if PERMISSION_HOLD in gone:
+        item.data.pop("permission_needed", None)
     item.note(who, f"unblocked from {', '.join(gone) or 'nothing'}" + (f": {note}" if note else ""))
     item.save()
     return item
@@ -478,7 +490,9 @@ def main(argv=None) -> None:
     n.add_argument("--from", dest="frm", required=True)
     n.add_argument("--title", required=True)
     n.add_argument("--priority", type=int, default=3, choices=[1, 2, 3, 4])
-    n.add_argument("--kind", default="feature", choices=["feature", "asset", "fix", "polish"])
+    n.add_argument("--kind", default="feature", choices=["feature", "asset", "fix", "polish", "scout"])
+    n.add_argument("--model", help="a model for this task only, such as opus")
+    n.add_argument("--turns", type=int, help="turns for this task only, when one session needs more than usual")
     n.add_argument("--acceptance", action="append", default=[])
     n.add_argument("--output")
     n.add_argument("--blocked-by", action="append", default=[])
@@ -528,7 +542,7 @@ def main(argv=None) -> None:
 
     if args.cmd == "new":
         item = create(args.to, args.frm, args.title, args.priority, args.kind, args.acceptance, args.output,
-                      args.blocked_by, args.body)
+                      args.blocked_by, args.body, model=args.model, turns=args.turns)
         print(json.dumps(item.summary()))
     elif args.cmd == "list":
         for item in all_items():

@@ -18,4 +18,7 @@ Run queue commands from the project root exactly as `python3 scripts/workqueue.p
   `python3 scripts/workqueue.py ask --title "..." --option "A ..." --option "B ..." --default "A ..." --by {{NAME}}`
   Add `--owner-only` for money, publishing or accounts, so the default is never used.
 - **It depends on another task:** `python3 scripts/workqueue.py block <ID> --on <OTHER-ID> --note "<why>"`
+- **A command or tool is refused or not connected:** don't work around it, and don't leave it for the next session to
+  find out again. `python3 scripts/workqueue.py block <ID> --on HOLD-permission --note "<the exact command, and what it is for>"`
+  holds the task without counting an attempt.
 - **You can't finish:** say why in the handoff and end the session. The loop counts the attempt and tries again.

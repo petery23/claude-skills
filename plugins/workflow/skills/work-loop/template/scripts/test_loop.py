@@ -46,7 +46,7 @@ class Sandbox(unittest.TestCase):
         self.config()
 
     def config(self, **settings):
-        cfg = dict(agents=AGENTS, git_commit=False, check_command=None, max_idle_waits=5)
+        cfg = dict(agents=AGENTS, git_commit=False, check_command=None, max_idle_waits=5, scouts_per_day=0)
         cfg.update(settings)
         loop.CONFIG.write_text(json.dumps(cfg), encoding="utf-8")
 
@@ -238,7 +238,7 @@ class LoopTests(Sandbox):
 
     def test_empty_loop_wakes_for_work_and_observes_stop(self):
         def wake(seconds):
-            self.assertEqual(seconds, 600)
+            self.assertEqual(seconds, 20)
             agent.assert_not_called()
             self.task()
 
@@ -252,6 +252,95 @@ class LoopTests(Sandbox):
         sleep.assert_called_once()
         agent.assert_called_once()
         self.assertIn("ops/STOP", loop.recent_log(1)[0]["reason"])
+
+    def test_a_dry_spell_is_logged_once_and_new_work_is_seen_within_seconds(self):
+        self.config(max_idle_waits=3)
+        slept = []
+        with patch.object(loop.time, "sleep", side_effect=slept.append), patch.object(loop, "run_agent") as agent:
+            loop.main([])
+        agent.assert_not_called()
+        self.assertEqual(sum(slept), 3 * 600)
+        idle = [e for e in loop.recent_log(50) if e["event"] == "idle"]
+        self.assertEqual(len(idle), 2)  # the first notice, and the one it stops on
+
+    def scout_config(self, **settings):
+        self.write("ops/agents/scout.md", "Look for faults.")
+        self.config(scouts_per_day=2, scout_after_idle_waits=2, **settings)
+
+    def test_an_empty_queue_sends_one_scout_and_no_more_while_its_finds_are_open(self):
+        self.scout_config(max_episodes=2, max_idle_waits=8)
+        prompts = []
+
+        def session(cfg, prompt, dry_run):
+            prompts.append(prompt)
+            scout, = [i for i in q.all_items() if i.data["kind"] == "scout"]
+            if scout.data["status"] == "claimed":
+                q.create("game", "scout", "A fault", acceptance=["it is gone"], blocked_by=["HOLD-later"])
+                q.submit(scout, "scout", "one found")
+            else:
+                q.approve(scout, "review", "fine")
+            return "ok", 0, ""
+
+        with patch.object(loop.time, "sleep"), patch.object(loop, "run_agent", session):
+            loop.main([])
+        self.assertIn("ops/agents/scout.md", prompts[0])
+        self.assertIn("ops/agents/review.md", prompts[1])
+        self.assertIsNone(loop.queue_scout(loop.load_config()))  # its find is still open
+
+    def test_scouts_are_capped_and_only_the_named_workers_loop_sends_them(self):
+        self.scout_config()
+        cfg = loop.load_config()
+        self.assertIsNone(loop.queue_scout(cfg, "art"))
+        for _ in range(2):
+            scout = q.find(loop.queue_scout(cfg, "game"))
+            self.assertIsNone(loop.queue_scout(cfg, "game"))  # one at a time
+            q.claim(scout, "s")
+            q.approve(q.submit(scout, "s", "nothing found"), "r", "ok")
+        self.assertIsNone(loop.queue_scout(cfg, "game"))  # the day's two are used
+        self.assertIsNone(loop.queue_scout({**cfg, "scouts_per_day": 0}, "game"))
+
+    def test_a_refused_tool_holds_the_task_and_the_page_names_the_command(self):
+        item = self.task()
+
+        def refused(*args):
+            q.main(["block", item.id, "--on", "HOLD-permission", "--note", "python3 draw.py, to draw the cards"])
+            return "ok", 0, ""
+
+        with patch.object(loop, "run_agent", refused):
+            loop.main(["--once"])
+        held = q.find(item.id)
+        self.assertEqual(held.data["attempts"], 0)
+        record = [e for e in loop.recent_log(5) if e["event"] == "episode"][0]
+        self.assertEqual(record["outcome"], "held (HOLD-permission)")
+        self.assertTrue(record["progress"])
+        self.assertIn("permission needed: python3 draw.py", loop.STATUS.read_text())
+        self.assertIsNone(q.pick())
+        q.main(["unblock", item.id, "--on", "HOLD-permission"])
+        self.assertNotIn("permission_needed", q.find(item.id).data)
+        self.assertEqual(q.pick().id, item.id)
+        with self.assertRaises(SystemExit):
+            q.block(item, "w", ["HOLD-permission"], " ")
+
+    def test_a_task_chooses_model_and_turns_and_the_last_try_is_stronger(self):
+        cfg = {**loop.DEFAULTS, "claude_args": ["--max-turns", "80", "--model", "sonnet"], "last_try_model": "opus"}
+        plain, special = self.task(), self.task(model="fable", turns=200)
+        self.assertEqual(loop.session_args(cfg, plain, "game"), cfg["claude_args"])
+        self.assertEqual(loop.session_args(cfg, special, "game"), ["--max-turns", "200", "--model", "fable"])
+        self.assertEqual(loop.session_args(cfg, special, "review"), cfg["claude_args"])
+        plain.data["attempts"] = 2
+        self.assertEqual(loop.session_args(cfg, plain, "game")[-1], "opus")
+        plain.data.update(attempts=0, max_attempts=1)
+        self.assertEqual(loop.session_args(cfg, plain, "game")[-1], "sonnet")
+        self.assertEqual(loop.with_option(["-x"], "--model", "opus"), ["-x", "--model", "opus"])
+        self.assertEqual((q.find(special.id).data["model"], q.find(special.id).data["turns"]), ("fable", 200))
+
+    def test_out_of_turns_is_not_a_usage_limit(self):
+        reply = json.dumps({"subtype": "error_max_turns", "is_error": True, "total_cost_usd": 2.5,
+                            "result": "stopped; the rate limit note in the task"})
+        with patch.object(loop, "run", return_value=subprocess.CompletedProcess([], 1, reply, "")):
+            kind, cost, text = loop.run_agent(loop.DEFAULTS, "prompt", False)
+        self.assertEqual((kind, cost), ("error", 2.5))
+        self.assertIn("ran out of turns", text)
 
     def test_once_and_exit_when_idle_never_sleep_or_start_claude(self):
         with patch.object(loop, "run_agent") as agent, patch.object(loop.time, "sleep") as sleep:

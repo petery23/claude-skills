@@ -21,8 +21,8 @@ def parse_agent(text: str) -> tuple[str, dict]:
     if len(parts) not in (3, 4) or (len(parts) == 4 and parts[3] != "nocheck"):
         raise SystemExit(f"--agent {text!r}: use name:PREFIX:path1,path2[:nocheck]")
     name, prefix, paths = parts[0], parts[1], [p.strip().removeprefix("./") for p in parts[2].split(",") if p.strip()]
-    if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in ("review", "all"):
-        raise SystemExit(f"worker name {name!r}: lowercase letters, digits and _ only, and not 'review' or 'all'")
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in ("review", "scout", "all"):
+        raise SystemExit(f"worker name {name!r}: lowercase letters, digits and _ only, and not 'review', 'scout' or 'all'")
     if not re.fullmatch(r"[A-Z]+", prefix) or prefix in ("D", "HOLD"):
         raise SystemExit(f"prefix {prefix!r}: capital letters only, and not D (decisions) or HOLD")
     if not paths or any(p.startswith(("/", "..")) for p in paths):
@@ -67,6 +67,7 @@ def main() -> None:
         "owner_name": args.owner, "agents": agents, "check_command": args.check or None,
         "max_hours": 10, "max_episodes": 60, "max_consecutive_errors": 5, "no_progress_episodes": 6,
         "max_open_decisions": 5, "episode_timeout_minutes": 50, "idle_wait_minutes": 10, "max_idle_waits": 36,
+        "scouts_per_day": 2, "last_try_model": None,
         "max_budget_usd": None, "claude_command": "claude",
         "claude_args": ["--output-format", "json", "--max-turns", "80", "--permission-mode", "acceptEdits",
                         "--model", args.model, "--strict-mcp-config", "--mcp-config", "ops/loop-mcp.json",
@@ -88,6 +89,7 @@ def main() -> None:
     files["ops/loop-settings.json"] = json.dumps({"permissions": {"allow": allow, "deny": deny}}, indent=2) + "\n"
     files["ops/feedback/inbox.md"] = "# Feedback\n\nWrite anything here. It becomes tasks.\n\n<!-- write below this line -->\n"
     files["ops/agents/review.md"] = fill("review.md", CHECK=check)
+    files["ops/agents/scout.md"] = fill("scout.md")
     for name, agent in agents.items():
         paths = "the whole project" if agent["paths"] == ["."] else ", ".join(f"`{x}`" for x in agent["paths"])
         files[f"ops/agents/{name}.md"] = fill("worker.md", NAME=name, PATHS=paths,

@@ -17,6 +17,7 @@ The user's call of this skill is the yes to `clear_session` on "self", for these
 
 If `RESET list` already has this chat with a helper that still exists, only do step 4 and say that it was already on.
 
+0. A chat in a scratch folder has no lasting place for its notes: make a folder for the project (git) and move the chat there with `change_directory` first.
 1. This chat's app id: `get_session` "self" (`local_...`). If its permission mode is one that asks before tools, say in one line that a
    reset may then wait for a click, and that only a mode that doesn't ask lets it run with nobody there. Don't change the mode yourself.
 2. **Helper.** `start_session`, initiation "user_asked", context "fresh", `use_worktree: false`, title "HELPER <project>", a cheap model
@@ -27,7 +28,8 @@ If `RESET list` already has this chat with a helper that still exists, only do s
 5. The alarm is two hooks that come with this plugin (`hooks/hooks.json`): Stop, and SessionStart after a summary. They do nothing in a chat that isn't switched on. A chat that was
    open before the plugin was installed or updated may need a restart of the app.
 6. **Rehearse once, now,** while the user is there, so that every approval comes up in front of them: tell them in one line that this chat will
-   empty itself and be back in about two minutes, then do "Reset". Skip it only if the user says so or work is running that a clear would stop.
+   empty itself and be back in about two minutes, then do "Reset". Not while an answer from another chat is due: a message that waits for this
+   chat makes the app drop the clear. End the turn, let the answers come in, then rehearse. Skip it only if the user says so or work is running that a clear would stop.
 
 ### The helper's prompt
 > You are the helper of the chat "<title>" (`<its id>`) in <project folder>. You do no work and change no files. First look once with `list_events` at that chat, limit 1,
@@ -43,10 +45,12 @@ Don't ask the user anything. Open questions go into the note.
 1. Finish the piece in hand and nothing else. End subagents and background commands that only this chat uses: a clear stops them. Work that
    must live on has to be started detached (`nohup ... &`), and the note says how to look at it.
 2. Write the note `handoff-<YYYY-MM-DD>-<HHMM>.md` (UTC) in the notes folder. It must stand on its own: what is done, running and next; exact paths and ids; every decision
-   and wish of the user from this chat in their words; open questions with their defaults; reminders and waits to set again; what is forbidden.
+   and wish of the user from this chat in their words; open questions with their defaults; reminders and waits to set again; app permissions (screen control) this chat had; what is forbidden.
+   Whatever the user has not read yet goes in too, word for word, to be told after waking: an emptied chat shows them nothing of it.
    No passwords or keys. Commit it if the project commits its notes.
 3. Send the helper, with `SendMessage` to its id: "Reset. Answer ready now. Wake message: 'You are the chat <title> (<this chat's id>) and were just cleared on purpose. Use the
-   self-reset skill, part After waking, with the note <full path>.'" Wait for "ready" (Bash `sleep 30`, up to five minutes).
+   self-reset skill, part After waking, with the note <full path>.'" Wait for "ready" (Bash `sleep 30`, up to five minutes). A message may reach this chat only when its
+   turn ends, so look at the helper with `list_events` too: "ready" sent there counts.
 4. No "ready": make a new helper with `start_session`; refused, then `run_scheduled_task` with the spare task's id. Find its id with `list_sessions`, store it
    with `RESET on --me <id> --helper <new id>`, and repeat step 3. Nothing works: stay as you are, go on working, tell the user once in one line. The app summarizes the chat meanwhile, nothing is lost.
 5. One short line to the user, then `clear_session` with "self" as the **very last** call of the turn. Write nothing after it: a message drops the clear.
@@ -56,11 +60,13 @@ Don't ask the user anything. Open questions go into the note.
 
 1. `python3 RESET on --me <this chat's id>` first of all. A clear gives the chat a new inner id; without this line the next reset would not come.
 2. Read the project's `CLAUDE.md`, its `.claude/handoff.md` if there is one, and the note. Set the reminders and background waits again.
+   Permissions for screen control are gone after a clear: ask for them again when the user is there, not when the work already needs them.
 3. One line to the user: the chat was emptied on purpose and everything goes on. Then carry on with the note's next step. Right after the rehearsal: say that it worked and that they never
    have to call it again.
 
 ## Good to know
 - Title, folder, permission mode and pin stay. "Undo clear" in the app brings the old conversation back.
+- A clear ends reminders (`CronCreate`), background waits and subagents. What must happen at a fixed time belongs in a job outside the chat: detached, launchd or a saved task.
 - The computer must be on and the app open. A helper on another computer can't wake this chat.
 - Don't switch it on in a project that has a hook of its own for this; two alarms would both fire.
 - Stop it for good: `RESET off --me <id>`, then the helper may be archived.

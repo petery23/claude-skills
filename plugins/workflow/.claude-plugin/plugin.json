@@ -1,6 +1,6 @@
 {
   "name": "workflow",
-  "version": "0.5.3",
+  "version": "0.7.0",
   "description": "General workflow skills: hand a long chat over to a fresh one, let a chat reset itself when it is full, and structure a project as a self-running, reviewed work loop.",
   "author": {
     "name": "Peter"

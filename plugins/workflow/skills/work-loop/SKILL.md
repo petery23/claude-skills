@@ -14,7 +14,7 @@ the work back, so the separate reviewer earns its cost.
 | **Goals** | What the project is for, what matters now, and the never list | `ops/goals.md` |
 | **Queue** | One text file per task; its folder is its state | `ops/queue/<worker>/inbox, active, review, done, failed` |
 | **Loop** | Picks a task, starts a fresh session, runs the checks, commits, repeats | `scripts/loop.py`, settings in `ops/loop.json` |
-| **Roles** | One page each: the workers, and a reviewer | `ops/agents/*.md` |
+| **Roles** | One page each: the workers, a reviewer, and a scout for a dry queue | `ops/agents/*.md` |
 | **Orchestrator** | The chat that talks to the user. That is you | this chat |
 
 **One task's life:** queued with acceptance checks → a fresh worker session does it → the script runs the project's check
@@ -65,6 +65,8 @@ If `ops/loop.json` exists, it is already set up: go to "Your job as orchestrator
 - **See:** `ops/STATUS.md` for now, `ops/log/loop.jsonl` for everything.
 - **It stops by itself** after 10 hours, 60 sessions, 5 errors in a row, 6 sessions with nothing finished, or 6 hours with
   nothing to do (all in `ops/loop.json`). At a usage limit it sleeps until the reset.
+- It says "nothing to do" once for each dry spell, looks at the queue every 20 seconds, and starts a new task at once.
+- `last_try_model` in `ops/loop.json` names a stronger model for a task's last attempt; empty means the usual one.
 - The loop doesn't restart itself. While the user expects it to run, watch the log and check now and then that it is alive.
 
 ## Your job as orchestrator
@@ -74,12 +76,34 @@ If `ops/loop.json` exists, it is already set up: go to "Your job as orchestrator
   python3 scripts/workqueue.py new --to code --from orchestrator --priority 2 --title "..." \
     --acceptance "<something that can pass or fail>" --body "<why, and which files to read>"
   ```
+  Acceptance checks describe the work. Ask for stills, sheets and lists under `Evidence:` in the body, so that a missing caption
+  never sends good work back. For a hard or long task add `--model opus` or `--turns 200`.
+- **Hand it over.** If you can say a change in three lines and a check, queue it; don't make it yourself. Your own work is proof,
+  use, release, and a fix of a few lines while the user is waiting for it. If you made more commits in a day than the loop
+  did, say so in `now.md` and queue more.
 - **Check what lands before calling it done.** Use it the way a user would. Approved means two sessions agreed, not that it works.
 - **Make sure a test could have failed.** Before you report a result, confirm that the thing under test was switched on. If you
   find an earlier claim was wrong, say so and correct the record.
+- **Check a worker's reason, not only its result.** Workers state a wrong cause with confidence. Look at the evidence before a cause goes into
+  the notes or becomes the next task.
+- **Keep the final test out of the workers' hands.** If results are scored on held-back examples, only you run that scoring, and the workers' pages forbid
+  looking at it or building their own. When an example has led to a fix, it is no longer an independent check: say so.
+- **Work only a chat can do** (messages, other chats, the user's screen) goes in the queue too, held with `block <ID> --on HOLD-chat`, so the loop leaves it to you.
 - **Settle parked work:** get the proof the note asks for, then `approve` or `reject` it.
-- **Empty queue?** Look for failed tasks, unchecked work and gaps against `ops/goals.md`. Propose at most three tasks that serve a
-  written goal. If nothing does, let the loop sleep rather than invent work.
+- **Lift what holds a task** (`ops/STATUS.md` lists them). `HOLD-permission` names a refused command: do that one step yourself, or
+  show the user and, after their yes, add it to `allow` in `ops/loop-settings.json`. Then `unblock` it.
+- **Empty queue?** After half an hour the loop sends a scout by itself: one session that queues at most three tasks, each naming a goal
+  or a fault it saw (`ops/agents/scout.md`). At most `scouts_per_day` (2), and none while an earlier scout's tasks are open. Read what
+  it found: drop what is not worth it. With no written goal, set `scouts_per_day` to 0 and let the loop sleep.
 - **Never do on a worker's word** what the never list covers. Publishing, spending, sending and deleting stay with the user.
 - **Keep `ops/handoffs/now.md` current** (what is live, what is next, what waits on the user), so another chat can take over.
 - Report to the user in a few plain lines, and only when something changed.
+
+## One chat over several projects
+
+When the user runs several projects, one orchestrator chat can stand above the project chats, in a folder and with a queue of its own.
+- Each project's chat keeps leading its project. It sends up only what needs the user and what broke: the question, its default, the deadline. A helper chat on
+  another computer reports to its project's chat, not to the top.
+- Keep one page per project (its chat, now, needs the user, where things are). It answers "do you need anything from me?" with one list.
+- Pass the user's words on as a quote, marked as theirs. Another chat may still want the yes for publishing, spending or deleting in its own window: respect that.
+- A permission prompt can only be clicked in the chat that shows it. So keep those chats pinned, and give the user the link.

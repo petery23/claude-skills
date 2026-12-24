@@ -52,6 +52,10 @@ DEFAULTS = {
     "retry_rest_minutes": 30,
     "idle_wait_minutes": 10,
     "max_idle_waits": 432,
+    "scouts_per_day": 2,          # with nothing to do, a session that looks for faults; 0 turns it off
+    "scout_after_idle_waits": 3,
+    "scout_worker": None,         # whose loop sends the scout; the first worker when empty
+    "last_try_model": None,       # a stronger model for a task's last attempt, such as "opus"
     "exit_when_idle": False,
     "max_budget_usd": None,
     "claude_command": "claude",
@@ -93,7 +97,8 @@ def run(cmd: str | list[str], timeout: int | None = None, stdin: str | None = No
 
 def build_prompt(role: str, item: q.Item, only: str | None = None) -> str:
     owner = load_config()["owner_name"]
-    role_file = OPS / "agents" / f"{role}.md"
+    scouting = item.data.get("kind") == "scout" and role != "review"
+    role_file = OPS / "agents" / ("scout.md" if scouting else f"{role}.md")
     handoff_file = OPS / "handoffs" / f"latest-{only or 'all'}.md"
     handoff = handoff_file.read_text(encoding="utf-8") if handoff_file.exists() else "(none yet)"
     answered = [d for _, d, _ in q.decisions() if d.get("status") in ("answered", "defaulted")][-10:]
@@ -150,6 +155,8 @@ def write_status(state: str, cfg: dict, started: datetime, episodes: int) -> Non
         if not holds:
             continue
         proof = f" — proof owed: {i.data['proof_owed']}" if i.parked else ""
+        if i.data.get("permission_needed"):
+            proof += f" — permission needed: {i.data['permission_needed']}"
         held.append(f"- {i.id} {i.data.get('title')} ({holds}){proof}")
     lines.extend(held or ["Nothing held."])
     lines += ["", "**Last episodes:**"]
@@ -224,6 +231,31 @@ def git_commit(message: str, owner: str | None = None) -> bool:
 
 # ---------- one episode ----------
 
+def with_option(args: list[str], name: str, value) -> list[str]:
+    """The same arguments with one option's value replaced, or added when it was not there."""
+    args = list(args)
+    if name in args[:-1]:
+        args[args.index(name) + 1] = str(value)
+        return args
+    return args + [name, str(value)]
+
+
+def session_args(cfg: dict, item: q.Item, role: str) -> list[str]:
+    """A task may ask for a model and for turns, and its last attempt gets the stronger model. Reviews never do."""
+    args = list(cfg["claude_args"])
+    if role == "review":
+        return args
+    model, turns = item.data.get("model"), item.data.get("turns")
+    attempts, most = int(item.data.get("attempts") or 0), int(item.data.get("max_attempts") or 3)
+    if attempts and attempts >= most - 1 and cfg.get("last_try_model"):
+        model = cfg["last_try_model"]
+    if model:
+        args = with_option(args, "--model", model)
+    if turns:
+        args = with_option(args, "--max-turns", turns)
+    return args
+
+
 def run_agent(cfg: dict, prompt: str, dry_run: bool) -> tuple[str, float, str]:
     """Returns (kind, cost, text). kind is ok | error | usage_limit | timeout."""
     if dry_run:
@@ -244,6 +276,8 @@ def run_agent(cfg: dict, prompt: str, dry_run: bool) -> tuple[str, float, str]:
         cost = float(data.get("total_cost_usd") or 0)
         is_error = bool(data.get("is_error")) or proc.returncode != 0
         result_text = str(data.get("result") or text)
+        if data.get("subtype") == "error_max_turns":  # not a usage limit, whatever words are in the text
+            return "error", cost, "ran out of turns: split the task, or give it more with --turns"
     except (ValueError, TypeError):
         pass
     if any(w in text.lower() for w in USAGE_LIMIT_WORDS) and is_error:
@@ -300,6 +334,38 @@ def queue_feedback() -> str | None:
     return item.id
 
 
+def queue_scout(cfg: dict, only: str | None = None) -> str | None:
+    """With nothing to do for a while, one session looks for faults and queues at most three tasks. Capped per day, and
+    never while anything an earlier scout found is still open, so the pile cannot grow by itself."""
+    worker = cfg.get("scout_worker") or q.AGENTS[0]
+    most = int(cfg.get("scouts_per_day") or 0)
+    if not most or (only and only != worker) or not (OPS / "agents" / "scout.md").exists():
+        return None
+    today = 0
+    for i in q.all_items():
+        ours = i.data.get("kind") == "scout" or i.data.get("from") == "scout"
+        if ours and i.data.get("status") in ("queued", "claimed", "review"):
+            return None
+        made = q.parse_time(i.data.get("created"))
+        today += i.data.get("kind") == "scout" and made is not None and q.now() - made < timedelta(days=1)
+    if today >= most:
+        return None
+    return q.create(worker, "loop", "Scout: find the next faults worth fixing", priority=4, kind="scout",
+                    acceptance=["at most three tasks were queued with --from scout, each naming the goal it serves or the "
+                                "fault and how to see it; none is fine when the note says what was checked",
+                                "nothing was changed outside ops/queue and ops/handoffs"]).id
+
+
+def look_for_work(cfg: dict, only: str | None, resting: dict[str, datetime]) -> None:
+    """Wait out one idle spell, but look at the queue every 20 seconds: a look costs nothing."""
+    for _ in range(max(1, int(cfg["idle_wait_minutes"]) * 3)):
+        time.sleep(20)
+        allow = len(q.open_decisions()) <= int(cfg["max_open_decisions"])
+        skip = {task for task, until in resting.items() if until > q.now()}
+        if STOP.exists() or q.pick(allow_features=allow, only=only, skip=skip):
+            return
+
+
 def episode(cfg: dict, dry_run: bool, only: str | None = None, skip: set[str] | None = None) -> dict:
     """Runs one unit of work. Returns a log record with outcome and whether it made progress."""
     queue_feedback()
@@ -315,7 +381,7 @@ def episode(cfg: dict, dry_run: bool, only: str | None = None, skip: set[str] | 
     if role != "review":
         q.claim(item, f"{role}-agent")
     prompt = build_prompt(role, item, only)
-    kind, cost, text = run_agent(cfg, prompt, dry_run)
+    kind, cost, text = run_agent({**cfg, "claude_args": session_args(cfg, item, role)}, prompt, dry_run)
     record = {"event": "episode", "role": role, "to": owner, "item": item.id, "cost_usd": cost,
               "freed": freed, "settled": settled}
     try:
@@ -333,6 +399,10 @@ def episode(cfg: dict, dry_run: bool, only: str | None = None, skip: set[str] | 
         return {**record, "outcome": "parked (proof owed)", "progress": True, "error": False}
     if status == "dropped":
         return {**record, "outcome": "dropped", "progress": True, "error": False}
+
+    if role != "review" and status == "queued" and item.data.get("blocked_by"):  # the worker held it and said why
+        held = ", ".join(str(dep) for dep in item.data["blocked_by"])
+        return {**record, "outcome": f"held ({held})", "progress": True, "error": False}
 
     if role == "review":
         if status == "done":
@@ -429,9 +499,12 @@ def main(argv=None) -> int:
         if record["event"] == "idle":
             if not args.once and not cfg["exit_when_idle"] and idle_waits < int(cfg["max_idle_waits"]):
                 idle_waits += 1
-                log({**record, "waiting_minutes": cfg["idle_wait_minutes"]})
+                if idle_waits == 1 or record["freed"] or record["settled"]:  # once for each dry spell
+                    log({**record, "to": args.only, "waiting_minutes": cfg["idle_wait_minutes"]})
+                if idle_waits >= int(cfg["scout_after_idle_waits"]) and queue_scout(cfg, args.only):
+                    continue
                 write_status("waiting for runnable work", cfg, started, episodes)
-                time.sleep(int(cfg["idle_wait_minutes"]) * 60)
+                look_for_work(cfg, args.only, resting)
                 continue
             reason = "finished: the queue is empty"
             log(record)

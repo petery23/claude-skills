@@ -14,4 +14,7 @@ Run queue commands from the project root exactly as `python3 scripts/workqueue.p
      `python3 scripts/workqueue.py reject <ID> --by review --note "<which check, what you saw, what would fix it>"`
    - **Park** only when everything else passes and the last proof needs the orchestrator or a person (a real device, a login):
      `python3 scripts/workqueue.py park <ID> --by review --note "<what passed, and exactly what is owed>"`
+   **Evidence is not the work.** When the work passes and only something that shows it is missing or thin (a preview, a sheet, a
+   caption, a list in the note), make it yourself if that takes a few minutes, or park and name it. Reject only for a fault in the work.
+   A command or tool you need was refused: park, with the exact command in the note.
 4. Write the handoff (the prompt says where).
