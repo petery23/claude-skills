@@ -88,7 +88,8 @@ there, so it also works when the user is away. Write and commit the note first, 
 prompt and that note. Then:
 1. Call `mcp__scheduled-tasks__run_scheduled_task` with the task's id. If it refuses, call `update_scheduled_task` with
    `fireAt` two minutes from now.
-2. Leave this chat's watches on. When the new chat messages that it has taken over, stop them and do nothing more. The new
+2. Leave this chat's watches on. When the new chat messages that it has taken over, stop them, finish what is
+   still yours, and go to step 5. The new
    chat sets the titles and the pin itself, so skip the rest of this step. The app refuses to pin a chat that a saved task
    opened until the user has written in it (a message from another chat doesn't count). So the new chat tries at once, again as
    the first thing it does when the user first writes there, and at each recurring wake-up until it works. It never waits to
@@ -144,7 +145,33 @@ Then mark which chat is live: the one titled `<CURRENT>` is always the pinned on
 
 If start_session isn't available or is refused, use a saved task (above). Don't give the user a prompt to paste.
 
-## 5. Tell the user
+## 5. Archive the old chat once it is done
+
+The user wants handed-over chats out of the way (standing rule, 2026-12-24), but some still have work to finish, so an
+old chat goes only when nothing is left in it. Archiving can be undone: the chat stays in the Archived list.
+
+**The old chat archives itself**, as the very last thing it does, when all of these are true:
+- the new chat has answered that it took over
+- nothing of its own is running or due: no subagent, background command, Monitor or timed wait, and no session it started
+  that still reports to it
+- everything it promised is passed on: reports forwarded, files committed or named to the new chat
+- the user isn't using it: their last message there is answered, and that answer isn't from this same turn
+
+Until then it finishes its work and looks again at the end of every turn. To archive:
+1. Move every session it started that should live on (the new chat, standby chats) to the top level with
+   `mcp__ccd_session_mgmt__detach_session`: finished side sessions are archived along with their parent.
+2. Unpin itself with `mcp__ccd_sidebar__set_pinned`: a pinned chat can't be archived.
+3. Send the new chat one line: "Everything is passed on. I'm archiving myself."
+4. Call `mcp__ccd_session_mgmt__archive_session` with `session_id: "self"`. The chat ends there, so nothing may come after it.
+
+**The new chat sweeps up what stayed behind.** At a natural break after it took over, and again before it hands off itself,
+it lists this project's sessions. A chat that was handed over earlier, is idle, isn't pinned, and has no unanswered message
+from the user in its last events gets archived by its id. Leave alone: standby chats, a chat that says `needs_input`, one
+that is working, and any chat that never was the project's `<CURRENT>` chat. Tell the user in one line which ones went.
+
+If the app refuses, leave the chat, and say so once. Never delete a session.
+
+## 6. Tell the user
 
 With a saved task the new chat does the telling; say one line here. Otherwise, in 3 or 4 lines: the note's path, a link to the
 new session (`[title](#local_<id>)` from the tool result), that this chat's background work and screen control are off, and
