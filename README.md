@@ -2,10 +2,13 @@
 
 Personal Claude Code skills, packaged as a plugin marketplace.
 
+The `work-loop` skill comes from the loop I built for my Roblox game,
+[Postmark Isles](https://www.peteryungman.com/#/projects/postmark-isles).
+
 ## Install
 
 ```
-/plugin marketplace add <github-user>/claude-skills
+/plugin marketplace add petery23/claude-skills
 /plugin install workflow@claude-skills
 ```
 
