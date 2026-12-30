@@ -1,0 +1,28 @@
+{
+  "description": "The alarm of the self-reset skill. Does nothing in a chat that isn't switched on.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/self-reset/scripts/self_reset.py\" stop",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/self-reset/scripts/self_reset.py\" compact",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
