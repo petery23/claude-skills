@@ -1,5 +1,5 @@
 {
-  "description": "The alarm of the self-reset skill. Does nothing in a chat that isn't switched on.",
+  "description": "The alarm of the self-reset skill and the memory of the obsidian skill. They do nothing where these are not switched on.",
   "hooks": {
     "Stop": [
       {
@@ -7,6 +7,15 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/self-reset/scripts/self_reset.py\" stop",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/obsidian/scripts/notebook.py\" stop",
             "timeout": 20
           }
         ]
@@ -19,6 +28,15 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/self-reset/scripts/self_reset.py\" compact",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/obsidian/scripts/notebook.py\" start",
             "timeout": 10
           }
         ]
